@@ -5,6 +5,20 @@ All notable changes to ArcKit will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **Secret scanners no longer false-positive on code/IaC references** (#590). The key-value
+  rules in `secret-file-scanner.mjs` and `secret-detection.mjs` matched any non-whitespace
+  value (`\S+`), so legitimate attribute references — `secret = module.x.secret_id`,
+  `password = var.db_password`, `api_key = process.env.API_KEY` — were flagged as secrets and
+  blocked, penalising the secure pattern of referencing secrets rather than hardcoding them. A
+  reference guard now excludes values that are `var.`/`local.`/`module.`/`data.`/`${...}`/
+  `process.env`/`os.environ` references, while literal/unquoted secrets and provider-token
+  formats (`sk-`, `ghp_`, `AIza`, PEM, high-entropy) are still detected. Both pattern libraries
+  kept in sync.
+
 ## [5.12.0] — 2026-06-09
 
 ### Added

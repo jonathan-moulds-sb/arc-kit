@@ -10,15 +10,21 @@
 
 import { parseHookInput } from './hook-utils.mjs';
 
+// Reference guard: reject values that are code/IaC references rather than literal
+// secrets — e.g. `secret = module.x`, `var.y`, `data.z`, `${...}`, `process.env.X`,
+// `os.environ[...]`. Keeps the key-value rules from flagging Terraform/source
+// attribute references while still catching literal/unquoted secrets (e.g. pwd=hunter2).
+const REF = String.raw`(?!(?:var|local|module|data|each|self)\.|google_|aws_|azurerm_|process\.env|os\.environ|\$\{|\$\()`;
+
 // Patterns that indicate potential secrets
 // IMPORTANT: Keep synchronised with secret-file-scanner.mjs
 const SECRET_PATTERNS = [
-  // Explicit key-value patterns
-  [/\b(password|passwd|pwd)\s*[:=]\s*\S+/gi, 'password'],
-  [/\b(secret|api_?secret)\s*[:=]\s*\S+/gi, 'secret'],
-  [/\b(api_?key|apikey)\s*[:=]\s*\S+/gi, 'API key'],
-  [/\b(token|auth_?token|access_?token)\s*[:=]\s*\S+/gi, 'token'],
-  [/\b(private_?key)\s*[:=]\s*\S+/gi, 'private key'],
+  // Explicit key-value patterns (value must not be a reference)
+  [new RegExp(String.raw`\b(password|passwd|pwd)\s*[:=]\s*${REF}\S+`, 'gi'), 'password'],
+  [new RegExp(String.raw`\b(secret|api_?secret)\s*[:=]\s*${REF}\S+`, 'gi'), 'secret'],
+  [new RegExp(String.raw`\b(api_?key|apikey)\s*[:=]\s*${REF}\S+`, 'gi'), 'API key'],
+  [new RegExp(String.raw`\b(token|auth_?token|access_?token)\s*[:=]\s*${REF}\S+`, 'gi'), 'token'],
+  [new RegExp(String.raw`\b(private_?key)\s*[:=]\s*${REF}\S+`, 'gi'), 'private key'],
 
   // Common API key formats
   [/sk-[a-zA-Z0-9]{20,}/g, 'OpenAI API key'],
@@ -27,16 +33,16 @@ const SECRET_PATTERNS = [
   [/gho_[a-zA-Z0-9]{36}/g, 'GitHub OAuth token'],
   [/ghs_[a-zA-Z0-9]{36}/g, 'GitHub server token'],
   [/AKIA[0-9A-Z]{16}/g, 'AWS access key ID'],
-  [/aws_secret_access_key\s*[:=]\s*\S+/gi, 'AWS secret key'],
+  [new RegExp(String.raw`aws_secret_access_key\s*[:=]\s*${REF}\S+`, 'gi'), 'AWS secret key'],
 
   // Notion tokens (internal integration tokens)
   [/ntn_[a-zA-Z0-9]{40,}/g, 'Notion integration token'],
   [/secret_[a-zA-Z0-9]{40,}/g, 'potential secret token'],
 
   // Atlassian/Confluence tokens
-  [/atlassian[-_]?token\s*[:=]\s*\S+/gi, 'Atlassian token'],
-  [/confluence[-_]?token\s*[:=]\s*\S+/gi, 'Confluence token'],
-  [/jira[-_]?token\s*[:=]\s*\S+/gi, 'Jira token'],
+  [new RegExp(String.raw`atlassian[-_]?token\s*[:=]\s*${REF}\S+`, 'gi'), 'Atlassian token'],
+  [new RegExp(String.raw`confluence[-_]?token\s*[:=]\s*${REF}\S+`, 'gi'), 'Confluence token'],
+  [new RegExp(String.raw`jira[-_]?token\s*[:=]\s*${REF}\S+`, 'gi'), 'Jira token'],
   [/ATATT[a-zA-Z0-9]{20,}/g, 'Atlassian API token'],
 
   // Slack tokens
